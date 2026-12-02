@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>模型工坊</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- 背景层 -->
+<div id="bg"></div>
+
+<!-- 渲染层 -->
+<div id="stage">
+  <canvas id="gl"></canvas>
+  <canvas id="l2d"></canvas>
+  <div id="hint">选择一个模型开始</div>
+</div>
+
+<!-- 顶栏 -->
+<header id="topbar">
+  <select id="modelSel"></select>
+  <button id="btnImport" class="icon" title="导入模型">＋</button>
+  <input type="file" id="fileInput" multiple hidden
+         accept=".pmx,.pmd,.json,.png,.jpg,.jpeg,.moc3,.physics3.json,.exp3.json,.motion3.json">
+  <button id="btnShot" class="icon" title="截图">⛶</button>
+  <button id="btnPanel" class="icon" title="控制面板">⚙</button>
+</header>
+
+<!-- 状态条：一直显示关键信息 -->
+<div id="statusbar">
+  <span id="stModel">—</span>
+  <span id="stPose">姿势 0</span>
+  <span id="stKeys">关键帧 0</span>
+</div>
+
+<!-- 底部控制面板 -->
+<section id="panel" class="hidden">
+  <div class="tabs">
+    <button data-tab="edit" class="on">调姿</button>
+    <button data-tab="anim">动画</button>
+    <button data-tab="look">外观</button>
+    <button data-tab="expr">表情</button>
+    <button data-tab="camera">视角</button>
+    <button data-tab="save">保存</button>
+  </div>
+
+  <!-- ══ 调姿 ══ -->
+  <div class="tab-body" data-body="edit">
+    <p class="tip" id="editTip">加载模型后可调姿势</p>
+    <label>目标
+      <select id="editTarget"></select>
+    </label>
+    <div id="editSliders"></div>
+    <div class="row">
+      <button id="btnEditReset">重置此项</button>
+      <button id="btnEditResetAll">全部重置</button>
+    </div>
+
+    <div class="divider"><span>姿势预设</span></div>
+    <div id="presetList" class="chip-list"></div>
+    <div class="row">
+      <button id="btnSavePreset" class="primary">存为新预设</button>
+      <button id="btnDelPreset">删除当前</button>
+    </div>
+  </div>
+
+  <!-- ══ 动画 ══ -->
+  <div class="tab-body hidden" data-body="anim">
+    <p class="tip" id="animTip">把当前姿势加进时间轴，就能做动画</p>
+
+    <div id="timeline" class="timeline">
+      <div class="tl-track" id="tlTrack"></div>
+    </div>
+
+    <label>时长 <output id="durOut">3.0s</output>
+      <input type="range" id="dur" min="0.5" max="20" step="0.1" value="3">
+    </label>
+    <label>播放位置 <output id="playheadOut">0.00s</output>
+      <input type="range" id="playhead" min="0" max="3" step="0.01" value="0">
+    </label>
+
+    <div class="row">
+      <button id="btnAddKey" class="primary">＋ 当前姿势存为关键帧</button>
+    </div>
+    <div class="row">
+      <button id="btnAnimPlay">▶ 播放</button>
+      <button id="btnAnimStop">■ 停止</button>
+      <button id="btnClearKeys">清空关键帧</button>
+    </div>
+
+    <div class="divider"><span>外部动作</span></div>
+    <div id="motionList" class="motion-list">该模型没有内置动作</div>
+    <div class="row">
+      <button id="btnImportVmd">导入 .vmd</button>
+      <input type="file" id="vmdInput" accept=".vmd" hidden>
+    </div>
+    <label>动作速度 <output id="speedOut">1.0×</output>
+      <input type="range" id="speed" min="0.2" max="2.5" step="0.1" value="1">
+    </label>
+    <label>自动旋转
+      <input type="checkbox" id="autoRotate">
+    </label>
+    <label>程序化摆动
+      <input type="checkbox" id="procedural" checked>
+    </label>
+  </div>
+
+  <!-- ══ 外观（光照 + 背景） ══ -->
+  <div class="tab-body hidden" data-body="look">
+    <div class="divider first"><span>光照</span></div>
+    <label>环境光强度 <output id="ambIntOut">0.75</output>
+      <input type="range" id="ambInt" min="0" max="2" step="0.05" value="0.75">
+    </label>
+    <label>环境光颜色 <input type="color" id="ambColor" value="#ffffff"></label>
+    <label>主光强度 <output id="dirIntOut">0.90</output>
+      <input type="range" id="dirInt" min="0" max="3" step="0.05" value="0.9">
+    </label>
+    <label>主光颜色 <input type="color" id="dirColor" value="#ffffff"></label>
+    <label>主光方位
+      <span class="dual">
+        <input type="range" id="dirAz" min="0" max="360" step="1" value="0">
+        <input type="range" id="dirEl" min="-60" max="85" step="1" value="35">
+      </span>
+    </label>
+
+    <div class="divider"><span>背景</span></div>
+    <label>渐变
+      <span class="dual">
+        <input type="color" id="bgTop" value="#2a3f5f">
+        <input type="color" id="bgBot" value="#0d1117">
+      </span>
+    </label>
+    <div class="row">
+      <button id="btnPickBg">选图片 / 视频</button>
+      <input type="file" id="bgInput" accept="image/*,video/*" hidden>
+      <button id="btnClearBg">清除</button>
+    </div>
+    <label>背景模糊 <output id="bgBlurOut">0</output>
+      <input type="range" id="bgBlur" min="0" max="20" step="1" value="0">
+    </label>
+    <label>背景变暗 <output id="bgDimOut">0.0</output>
+      <input type="range" id="bgDim" min="0" max="0.85" step="0.05" value="0">
+    </label>
+  </div>
+
+  <!-- ══ 表情 ══ -->
+  <div class="tab-body hidden" data-body="expr">
+    <div id="exprList" class="chip-list">该模型没有表情</div>
+    <div class="row">
+      <button id="btnExprReset">清除表情</button>
+    </div>
+  </div>
+
+  <!-- ══ 视角 ══ -->
+  <div class="tab-body hidden" data-body="camera">
+    <label>相机距离 <output id="distOut">1.55</output>
+      <input type="range" id="dist" min="0.6" max="3" step="0.05" value="1.55">
+    </label>
+    <label>高度 <output id="heightOut">0.12</output>
+      <input type="range" id="height" min="-0.4" max="0.8" step="0.02" value="0.12">
+    </label>
+    <label>FOV <output id="fovOut">42</output>
+      <input type="range" id="fov" min="15" max="80" step="1" value="42">
+    </label>
+    <div class="row">
+      <button id="btnResetCam">重置视角</button>
+    </div>
+
+    <div class="divider"><span>截图</span></div>
+    <label>透明背景
+      <input type="checkbox" id="shotAlpha">
+    </label>
+    <div class="row">
+      <button id="btnShot2" class="primary">保存 PNG</button>
+    </div>
+    <p class="tip">透明背景只留模型，适合当素材贴到别处。</p>
+  </div>
+
+  <!-- ══ 保存 ══ -->
+  <div class="tab-body hidden" data-body="save">
+    <p class="tip">配置会存在浏览器里，下次打开自动恢复。</p>
+    <div class="row">
+      <button id="btnSave" class="primary">保存当前配置</button>
+      <button id="btnLoad">读取</button>
+      <button id="btnReset">恢复默认</button>
+    </div>
+    <div class="row">
+      <button id="btnExport">导出配置 JSON</button>
+    </div>
+    <div class="divider"><span>姿势</span></div>
+    <div class="row">
+      <button id="btnExportPose">导出姿势</button>
+      <button id="btnImportPose">导入姿势</button>
+      <input type="file" id="poseInput" accept=".json" hidden>
+    </div>
+    <pre id="jsonBox" class="json-box hidden"></pre>
+  </div>
+</section>
+
+<script src="lib/three.min.js"></script>
+<script src="lib/mmdparser.min.js"></script>
+<script src="lib/MMDToonShader.js"></script>
+<script src="lib/MMDLoader.js"></script>
+<script src="lib/pixi.min.js"></script>
+<script src="lib/live2dcubismcore.min.js"></script>
+<script src="lib/cubism4.min.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

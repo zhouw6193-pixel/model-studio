@@ -1,0 +1,182 @@
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden;
+  background: #0d1117; color: #e6edf3;
+  font: 14px/1.5 -apple-system, "PingFang SC", "Noto Sans CJK SC", sans-serif;
+  user-select: none;
+}
+
+/* ── 背景层 ── */
+#bg {
+  position: fixed; inset: 0; z-index: 0;
+  background-size: cover; background-position: center;
+  transition: filter .2s;
+  pointer-events: none;
+}
+#bg video { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* ── 渲染层 ── */
+#stage { position: fixed; inset: 0; z-index: 1; }
+#stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#gl  { z-index: 1; }
+#l2d { z-index: 2; pointer-events: auto; }
+#l2d.hide, #gl.hide { opacity: 0; pointer-events: none; }
+
+#hint {
+  position: absolute; z-index: 3; left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  color: #8b949e; font-size: 13px; text-align: center;
+  pointer-events: none; transition: opacity .3s;
+  background: #0d1117cc; padding: 8px 14px; border-radius: 8px;
+}
+
+/* ── 顶栏 ── */
+#topbar {
+  position: fixed; z-index: 10; top: 0; left: 0; right: 0;
+  display: flex; gap: 6px; align-items: center;
+  padding: 8px 10px; padding-top: calc(8px + env(safe-area-inset-top));
+  background: linear-gradient(#0d1117ee, #0d111700);
+}
+#modelSel {
+  flex: 1; min-width: 0;
+  background: #161b22cc; color: #e6edf3;
+  border: 1px solid #30363d; border-radius: 8px;
+  padding: 7px 9px; font-size: 13px;
+}
+.icon {
+  width: 36px; height: 36px; flex: 0 0 36px;
+  background: #161b22cc; color: #e6edf3;
+  border: 1px solid #30363d; border-radius: 8px;
+  font-size: 16px; cursor: pointer; padding: 0;
+}
+
+/* ── 状态条 ── */
+#statusbar {
+  position: fixed; z-index: 9; left: 0; right: 0;
+  top: calc(52px + env(safe-area-inset-top));
+  display: flex; gap: 8px; justify-content: center;
+  padding: 0 12px; pointer-events: none;
+  font-size: 11px; color: #8b949e;
+}
+#statusbar span {
+  background: #161b22cc; padding: 3px 9px; border-radius: 10px;
+  border: 1px solid #21262d;
+  font-variant-numeric: tabular-nums;
+}
+#statusbar span.on { color: #58a6ff; border-color: #1f6feb55; }
+
+/* ── 面板 ── */
+#panel {
+  position: fixed; z-index: 10; left: 0; right: 0; bottom: 0;
+  max-height: 62vh; overflow-y: auto;
+  background: #161b22f5; backdrop-filter: blur(14px);
+  border-top: 1px solid #30363d;
+  border-radius: 16px 16px 0 0;
+  padding-bottom: calc(10px + env(safe-area-inset-bottom));
+  transition: transform .25s cubic-bezier(.4,0,.2,1);
+}
+#panel.hidden { transform: translateY(110%); }
+
+.tabs {
+  display: flex; gap: 2px; padding: 8px 8px 4px;
+  position: sticky; top: 0; background: #161b22f5; z-index: 1;
+  overflow-x: auto; scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar { display: none; }
+.tabs button {
+  flex: 0 0 auto; padding: 8px 12px; font-size: 13px; white-space: nowrap;
+  background: transparent; color: #8b949e;
+  border: none; border-bottom: 2px solid transparent; cursor: pointer;
+}
+.tabs button.on { color: #58a6ff; border-bottom-color: #58a6ff; }
+
+.tab-body { padding: 6px 14px 14px; }
+.tab-body.hidden { display: none; }
+
+label { display: block; margin: 11px 0; font-size: 13px; color: #c9d1d9; }
+label output { color: #58a6ff; font-variant-numeric: tabular-nums; float: right; }
+label input[type=range] { width: 100%; margin-top: 6px; accent-color: #58a6ff; }
+label input[type=color] {
+  width: 44px; height: 28px; padding: 0; border: 1px solid #30363d;
+  border-radius: 6px; background: none; vertical-align: middle; margin-left: 8px;
+}
+label input[type=checkbox] { margin-left: 8px; accent-color: #58a6ff; transform: scale(1.15); }
+label select, select {
+  width: 100%; margin-top: 6px; padding: 8px 10px; font-size: 13px;
+  background: #21262d; color: #e6edf3;
+  border: 1px solid #30363d; border-radius: 8px;
+}
+
+.dual { display: flex; gap: 8px; margin-top: 6px; }
+.dual input { flex: 1; }
+
+.row { display: flex; gap: 8px; margin: 10px 0; flex-wrap: wrap; }
+.row button {
+  flex: 1; min-width: 88px; padding: 9px 6px; font-size: 12.5px;
+  background: #21262d; color: #e6edf3;
+  border: 1px solid #30363d; border-radius: 8px; cursor: pointer;
+}
+.row button.primary { background: #1f6feb; border-color: #1f6feb; }
+.row button:active { opacity: .65; }
+
+/* 分隔标题 */
+.divider {
+  display: flex; align-items: center; gap: 10px;
+  margin: 18px 0 4px; font-size: 11px; color: #6e7681;
+  letter-spacing: .06em;
+}
+.divider.first { margin-top: 6px; }
+.divider::before, .divider::after {
+  content: ''; flex: 1; height: 1px; background: #21262d;
+}
+
+/* 芯片列表（表情 / 预设） */
+.chip-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.chip-list button {
+  padding: 6px 11px; font-size: 12px;
+  background: #21262d; color: #c9d1d9;
+  border: 1px solid #30363d; border-radius: 14px; cursor: pointer;
+}
+.chip-list button.on { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+.chip-list .empty { color: #6e7681; font-size: 12px; padding: 4px 0; }
+
+/* 动作列表 */
+.motion-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; font-size: 12px; }
+.motion-list button {
+  padding: 6px 10px; font-size: 12px;
+  background: #21262d; color: #c9d1d9;
+  border: 1px solid #30363d; border-radius: 6px; cursor: pointer;
+}
+.motion-list button.on { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+
+/* 时间轴 */
+.timeline {
+  position: relative; height: 56px; margin: 10px 0 4px;
+  background: #0d1117; border: 1px solid #30363d; border-radius: 8px;
+  overflow: hidden;
+}
+.tl-track { position: absolute; inset: 0; }
+.tl-key {
+  position: absolute; top: 8px; width: 14px; height: 40px;
+  margin-left: -7px; border-radius: 3px;
+  background: #1f6feb; border: 1px solid #58a6ff;
+  cursor: pointer;
+}
+.tl-key.on { background: #f0883e; border-color: #ffa657; }
+.tl-key span {
+  position: absolute; bottom: -1px; left: 50%; transform: translateX(-50%);
+  font-size: 8px; color: #fff; white-space: nowrap;
+}
+.tl-playhead {
+  position: absolute; top: 0; bottom: 0; width: 2px;
+  background: #f85149; pointer-events: none;
+}
+
+.tip { font-size: 12px; color: #8b949e; margin: 8px 0; line-height: 1.6; }
+
+.json-box {
+  background: #0d1117; border: 1px solid #30363d; border-radius: 8px;
+  padding: 10px; font-size: 11px; color: #7ee787;
+  max-height: 180px; overflow: auto; white-space: pre-wrap; word-break: break-all;
+}
+.hidden { display: none !important; }

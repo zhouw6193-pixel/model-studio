@@ -1,0 +1,20 @@
+# 构建产物
+build/
+.gradle/
+*.apk
+*.aab
+!release/*.apk
+
+# 模型文件（体积大 + 第三方版权，见 README）
+models/
+*.pmx
+*.pmd
+*.moc3
+*.vmd
+assets/models/
+
+# 系统
+.DS_Store
+*.log
+local.properties
+.idea/
