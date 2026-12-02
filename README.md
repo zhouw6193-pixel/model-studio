@@ -32,7 +32,7 @@ python3 -m http.server 8080
 
 ## Android
 
-安装 `release/模型工坊-v1.3.apk`。
+安装 `release/模型工坊-v1.3.1.apk`。
 
 App 内置一个本地 HTTP 服务器（`127.0.0.1:8737`），把 assets 映射成网页给 WebView 加载，同时也能用浏览器直接访问调试。
 
@@ -109,6 +109,58 @@ Cubism Core          Live2D 官方运行时
 5. **`animate()` 每帧覆盖 `rotation.y`** —— 用 DevTools 调角度会被立刻重置，得用变量控制
 6. **重构 HTML 删了按钮但 JS 还在绑定** —— `bindUI` 抛错导致模型加载不出来，页面看着正常但什么都不显示
 7. **Android 覆盖安装失败** —— `versionCode` 必须递增，否则需要 `-d` 参数
+8. **WebView 里 `<input type="file">` 点了没反应** —— WebView 默认**不处理**文件选择，必须在 `WebChromeClient` 里覆写 `onShowFileChooser` 并自己 `startActivityForResult`，再在 `onActivityResult` 里把 `Uri[]` 回传。不写这段，页面上所有导入按钮全是死的（详见下面一节）
+9. **国产 ROM 的 photopicker 会吞回调** —— `ACTION_GET_CONTENT` 如果带 `type="*/*"` + `EXTRA_MIME_TYPES` 多类型，vivo 的 `com.android.photopicker` 会接管 intent 但不把结果交回来，表现仍是"点了没反应"。改成单一类型塞 `type`、多类型一律放开不设 extras 才稳
+
+## Android 文件选择（v1.3.1 修复）
+
+WebView 里 `<input type="file">` 的点击**不会**自动弹选择器，这是 WebView 与浏览器的关键差异。完整链路：
+
+```kotlin
+// 1) 覆写 onShowFileChooser，把 callback 存起来
+override fun onShowFileChooser(
+    view: WebView,
+    filePathCallback: ValueCallback<Array<Uri>>,
+    fileChooserParams: FileChooserParams,
+): Boolean {
+    fileChooserCallback?.onReceiveValue(null)   // 补掉上一次没回传的
+    fileChooserCallback = filePathCallback
+    startActivityForResult(buildChooserIntent(fileChooserParams), REQ_FILE_CHOOSER)
+    return true
+}
+
+// 2) 构造 intent —— 不要用 fileChooserParams.createIntent()，
+//    它会把 accept=".pmx" 这种扩展名当 MIME 过滤，导致列表全空
+private fun buildChooserIntent(params: FileChooserParams): Intent {
+    val mimes = params.acceptTypes
+        .map { it.substringBefore(';').trim().lowercase() }
+        .filter { Regex("^[a-z]+/[a-z0-9+._*-]+$").matches(it) }
+    return Intent(Intent.ACTION_GET_CONTENT).apply {
+        addCategory(Intent.CATEGORY_OPENABLE)
+        if (params.mode == FileChooserParams.MODE_OPEN_MULTIPLE)
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        // 单类型直接给 type；多类型/纯扩展名一律放开
+        type = if (mimes.size == 1) mimes[0] else "*/*"
+    }
+}
+
+// 3) onActivityResult 自己解析 clipData（比 parseResult 抗 ROM 差异）
+override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+    if (requestCode != REQ_FILE_CHOOSER) return super.onActivityResult(...)
+    val cb = fileChooserCallback ?: return
+    fileChooserCallback = null
+    val clip = data?.clipData
+    cb.onReceiveValue(
+        when {
+            resultCode != Activity.RESULT_OK || data == null -> null
+            clip != null && clip.itemCount > 0 -> Array(clip.itemCount) { clip.getItemAt(it).uri }
+            else -> data.data?.let { arrayOf(it) }
+        }
+    )
+}
+```
+
+验证方法：点按钮后 `adb shell dumpsys window | grep mCurrentFocus`，出现 `com.android.documentsui.picker.PickActivity` 才算真的通了。
 
 ## 许可
 
