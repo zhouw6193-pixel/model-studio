@@ -244,7 +244,8 @@
       l2dModel = null;
     }
 
-    const m = await PIXI.live2d.Live2DModel.from(model.url);
+    const src = model._settings || model.url;
+    const m = await PIXI.live2d.Live2DModel.from(src);
     l2dModel = m;
     pixiApp.stage.addChild(m);
 
@@ -457,10 +458,151 @@
     });
   }
 
-  /** 从 File[] 判断类型并导入 */
+  // ═══════════════ 文件夹导入 ═══════════════
+  /** 递归收集目录下所有模型相关文件 */
+  async function collectDir(handle, out, depth) {
+    if (depth > 6) return out;              // 防止异常深的目录
+    for await (const [name, h] of handle.entries()) {
+      if (h.kind === 'file') {
+        if (!KEEP_EXT.test(name)) continue; // 跳过 psd / txt 之类
+        try {
+          const f = await h.getFile();
+          out.push(new File([f], name, { type: f.type }));
+        } catch (e) { console.warn('读不了', name, e); }
+      } else if (h.kind === 'directory') {
+        await collectDir(h, out, depth + 1);
+      }
+    }
+    return out;
+  }
+
+  /** 选整个文件夹导入 */
+  async function pickFolder() {
+    // App 内：走原生 SAF。
+    // WebView 里的 showDirectoryPicker 是个摆设——调用后既不弹窗也不报错，直接挂住。
+    if (window.AndroidHost && typeof window.AndroidHost.pickDirectory === 'function') {
+      hint.textContent = '选择文件夹…';
+      hint.style.opacity = 1;
+      try {
+        window.AndroidHost.pickDirectory();
+      } catch (e) {
+        hint.style.opacity = 0;
+        flash('打不开文件夹：' + (e && e.message ? e.message : e));
+      }
+      return;
+    }
+
+    // 浏览器：用 File System Access API
+    if (typeof window.showDirectoryPicker !== 'function') {
+      flash('这个环境不支持选文件夹，请把文件夹压成 .zip 再导入');
+      return;
+    }
+    let dir;
+    try {
+      dir = await window.showDirectoryPicker({ mode: 'read' });
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;   // 用户取消，不算错
+      console.error(e);
+      flash('打不开文件夹：' + (e && e.message ? e.message : e));
+      return;
+    }
+
+    hint.textContent = '读取文件夹：' + dir.name;
+    hint.style.opacity = 1;
+    try {
+      const files = await collectDir(dir, [], 0);
+      hint.style.opacity = 0;
+      if (!files.length) { flash('文件夹里没有模型文件'); return; }
+      await handleImport(files);
+    } catch (e) {
+      console.error(e);
+      hint.style.opacity = 0;
+      flash('读取失败：' + (e && e.message ? e.message : e));
+    }
+  }
+
+  // ── App 原生目录导入的回调（由 MainActivity 调用） ──
+  window.__onDirImported = async function (id, paths) {
+    hint.textContent = `读取文件夹：${paths.length} 个文件`;
+    hint.style.opacity = 1;
+    try {
+      const files = [];
+      for (const p of paths) {
+        const r = await fetch('/__imported__/' + id + '/' + encodeURI(p));
+        if (!r.ok) { console.warn('取不到', p, r.status); continue; }
+        const b = await r.blob();
+        files.push(new File([b], p.split('/').pop()));
+      }
+      hint.style.opacity = 0;
+      if (!files.length) { flash('文件夹里没有可用文件'); return; }
+      await handleImport(files);
+    } catch (e) {
+      console.error(e);
+      hint.style.opacity = 0;
+      flash('读取失败：' + (e && e.message ? e.message : e));
+    }
+  };
+
+  window.__onDirError = function (msg) {
+    hint.style.opacity = 0;
+    flash('导入失败：' + msg);
+  };
+
+  window.__onDirCancel = function () {
+    hint.style.opacity = 0;
+  };
+
+  // ═══════════════ zip 解压 ═══════════════
+  // 只留模型需要的，跳过 psd / txt / 预览图之类（有的皮肤包里带 100MB+ 的 psd）
+  const KEEP_EXT = /\.(json|moc3|pmx|pmd|png|jpe?g|webp|bmp|tga|vmd)$/i;
+
+  async function extractZip(file) {
+    if (typeof JSZip === 'undefined') throw new Error('JSZip 未加载');
+    hint.textContent = '解压中：' + file.name;
+    hint.style.opacity = 1;
+
+    const zip = await JSZip.loadAsync(file);
+    const picked = [];
+    zip.forEach((path, entry) => {
+      if (entry.dir) return;
+      if (KEEP_EXT.test(path)) picked.push(entry);
+    });
+    if (!picked.length) throw new Error('压缩包里没有模型文件');
+
+    const out = [];
+    for (let i = 0; i < picked.length; i++) {
+      const e = picked[i];
+      const base = e.name.split('/').pop();
+      hint.textContent = `解压 ${i + 1}/${picked.length}：${base}`;
+      const blob = await e.async('blob');
+      out.push(new File([blob], base));
+    }
+    return out;
+  }
+
+  /** 从 File[] 判断类型并导入（支持直接选 zip） */
   async function handleImport(fileList) {
-    const files = Array.from(fileList);
+    let files = Array.from(fileList);
     if (!files.length) return;
+
+    // 有 zip 先解压，再和其余散装文件合并
+    const zips = files.filter((f) => /\.zip$/i.test(f.name));
+    if (zips.length) {
+      const plain = files.filter((f) => !/\.zip$/i.test(f.name));
+      const got = [];
+      for (const z of zips) {
+        try {
+          got.push(...(await extractZip(z)));
+        } catch (e) {
+          console.error(e);
+          flash('解压失败：' + (e && e.message ? e.message : e));
+        }
+      }
+      files = plain.concat(got);
+      hint.style.opacity = 0;
+      if (!files.length) return;
+    }
+
     const names = files.map((f) => f.name);
 
     const hasPMX = names.some((n) => /\.(pmx|pmd)$/i.test(n));
@@ -526,7 +668,7 @@
     flash('已导入 ' + model.name);
   }
 
-  /** 导入 Live2D：重写 model3.json 里所有相对路径为 blob URL */
+  /** 导入 Live2D：自己接管 resolveURL，避开 cubism 对 blob URL 的错误解析 */
   async function importLive2D(files) {
     const jsonFile = files.find((f) => /\.model3\.json$/i.test(f.name));
     if (!jsonFile) throw new Error('没有 model3.json');
@@ -545,32 +687,24 @@
 
     const json = JSON.parse(await jsonFile.text());
 
-    // 递归把字符串路径换成 blob URL
-    const repl = (o) => {
-      if (typeof o === 'string') {
-        const name = o.replace(/^\.\//, '').split('/').pop();
-        return blobMap[name] || o;
-      }
-      if (Array.isArray(o)) return o.map(repl);
-      if (o && typeof o === 'object') {
-        const r = {};
-        for (const k in o) r[k] = repl(o[k]);
-        return r;
-      }
-      return o;
+    // cubism4 内部用 url.resolve(settings.url, path) 解析资源路径，
+    // 而 url 库对 blob: 会解析成 "blob:http//..."（吞掉冒号），贴图全 404。
+    // 所以这里给个假的 http base，再把 resolveURL 整个换成按文件名查 blob。
+    const Settings = PIXI.live2d.Cubism4ModelSettings;
+    const fakeBase = location.origin + '/__imported__/' + encodeURIComponent(jsonFile.name);
+    const settings = new Settings(Object.assign({}, json, { url: fakeBase }));
+    settings.resolveURL = (path) => {
+      const base = String(path).split('/').pop();
+      return blobMap[base] || path;
     };
-    const newJson = repl(json);
-    const jsonUrl = URL.createObjectURL(
-      new Blob([JSON.stringify(newJson)], { type: 'application/json' })
-    );
-    urls.push(jsonUrl);
 
     const id = 'import_' + Date.now().toString(36);
     const model = {
       id,
       name: jsonFile.name.replace(/\.model3\.json$/i, '') + ' · 导入',
       type: 'live2d',
-      url: jsonUrl,
+      url: fakeBase,
+      _settings: settings,
       _blobUrls: urls,
       imported: true,
     };
@@ -1118,6 +1252,9 @@
       e.target.value = '';   // 允许重复选同一批文件
     };
 
+    // 选整个文件夹
+    $('btnImportDir').onclick = () => pickFolder();
+
     // 删除当前模型（内置的删不掉）
     $('btnDelModel').onclick = () => {
       const m = MODELS.find((x) => x.id === modelSel.value);
@@ -1457,6 +1594,8 @@
     get presets() { return state.presets; },
     shot(t) { takeScreenshot(!!t); },
     delModel(id) { return deleteModel(id); },
+    pickFolder() { return pickFolder(); },
+    importZip(file) { return handleImport([file]); },
     get models() { return MODELS.map((m) => ({ id: m.id, name: m.name, imported: !!m.imported })); },
   };
 

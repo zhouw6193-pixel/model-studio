@@ -3,6 +3,7 @@ package com.modelstudio
 import android.content.res.AssetManager
 import android.util.Log
 import java.io.BufferedInputStream
+import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
@@ -22,9 +23,12 @@ import java.util.concurrent.Executors
 class AssetServer(
     private val assets: AssetManager,
     private val port: Int = 8737,
+    /** 原生「导入文件夹」复制过来的文件，通过 /__imported__/ 暴露给网页 */
+    private val importedRoot: File? = null,
 ) {
     companion object {
         private const val TAG = "AssetServer"
+        const val IMPORTED_PREFIX = "__imported__/"
     }
 
     private var server: ServerSocket? = null
@@ -83,7 +87,11 @@ class AssetServer(
                 val rawPath = parts[1]
                 val path = rawPath.substringBefore('?').trimStart('/').ifEmpty { "index.html" }
 
-                val bytes = readAsset(path)
+                val bytes = if (path.startsWith(IMPORTED_PREFIX)) {
+                    readImported(path.removePrefix(IMPORTED_PREFIX))
+                } else {
+                    readAsset(path)
+                }
                 val out = s.getOutputStream()
                 if (bytes == null) {
                     writeResponse(out, 404, "text/plain", "404 Not Found".toByteArray())
@@ -117,6 +125,22 @@ class AssetServer(
         } else null
     } catch (e: IOException) {
         null
+    }
+
+    /** 读 /__imported__/ 下的文件，带 URL 解码与目录穿越防护 */
+    private fun readImported(rel: String): ByteArray? {
+        val root = importedRoot ?: return null
+        return try {
+            // 文件名里可能有空格 / 中文，网页那边是 encodeURI 过的
+            val decoded = java.net.URLDecoder.decode(rel.replace("+", "%2B"), "UTF-8")
+            val f = File(root, decoded)
+            val rootPath = root.canonicalPath
+            if (!f.canonicalPath.startsWith(rootPath)) return null
+            if (!f.isFile) null else f.readBytes()
+        } catch (e: Exception) {
+            Log.w(TAG, "readImported failed: $rel", e)
+            null
+        }
     }
 
     private fun writeResponse(out: OutputStream, code: Int, mime: String, body: ByteArray) {

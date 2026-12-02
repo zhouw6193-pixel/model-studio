@@ -21,10 +21,11 @@
 <!-- 顶栏 -->
 <header id="topbar">
   <select id="modelSel"></select>
-  <button id="btnImport" class="icon" title="导入模型">＋</button>
+  <button id="btnImport" class="icon" title="导入模型文件（可多选，支持 .zip）">＋</button>
+  <button id="btnImportDir" class="icon" title="导入整个文件夹">📁</button>
   <button id="btnDelModel" class="icon" title="删除当前导入的模型" disabled>🗑</button>
   <input type="file" id="fileInput" multiple hidden
-         accept=".pmx,.pmd,.json,.png,.jpg,.jpeg,.moc3,.physics3.json,.exp3.json,.motion3.json">
+         accept=".pmx,.pmd,.json,.png,.jpg,.jpeg,.moc3,.zip">
   <button id="btnShot" class="icon" title="截图">⛶</button>
   <button id="btnPanel" class="icon" title="控制面板">⚙</button>
 </header>
@@ -210,6 +211,7 @@
 <script src="lib/pixi.min.js"></script>
 <script src="lib/live2dcubismcore.min.js"></script>
 <script src="lib/cubism4.min.js"></script>
+<script src="lib/jszip.min.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

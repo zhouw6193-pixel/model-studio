@@ -19,7 +19,7 @@
 | **光照** | 环境光/主光的强度、颜色、方位；背景渐变 |
 | **背景** | 图片或视频，可模糊/变暗 |
 | **截图** | 导出 PNG，支持透明背景 |
-| **导入模型** | 本地选文件，无需改代码 |
+| **导入模型** | 三种方式：多选文件 / 选整个文件夹 / 直接选 `.zip` 自动解压 |
 | **删除模型** | 顶栏 🗑 删当前选中的导入模型；面板「保存」页列出全部导入模型可逐个删（内置模型不可删） |
 
 ## 快速开始（浏览器）
@@ -33,7 +33,7 @@ python3 -m http.server 8080
 
 ## Android
 
-安装 `release/模型工坊-v1.3.2.apk`。
+安装 `release/模型工坊-v1.3.8.apk`。
 
 App 内置一个本地 HTTP 服务器（`127.0.0.1:8737`），把 assets 映射成网页给 WebView 加载，同时也能用浏览器直接访问调试。
 
@@ -58,6 +58,22 @@ gradle :app:assembleDebug
 ```
 
 > 注意：`gradle.properties` 里的 `aapt2FromMavenOverride` 是给 arm64 proot 环境用的（aapt2 需要 QEMU 模拟），普通 x86 环境请删掉那两行。
+
+## 导入模型
+
+三种方式，顶栏三个按钮：
+
+| 按钮 | 用法 |
+|---|---|
+| **＋** | 多选文件（PMX + 贴图，或 model3.json + moc3 + 贴图），也接受 `.zip` |
+| **📁** | 选整个文件夹，递归读取（App 内走原生 SAF；浏览器用 File System Access API） |
+| **🗑** | 删除当前选中的导入模型 |
+
+zip 解压只保留模型需要的文件（`json / moc3 / pmx / png / jpg` 等），
+会自动跳过皮肤包里常见的 `psd`、`txt`——有的包光 psd 就 125MB。
+
+> 导入的模型只存在内存（blob URL / 临时缓存），刷新页面或重启 App 就没了，
+> 这是有意的：模型体积大，不适合塞 localStorage。
 
 ## 模型文件
 
@@ -111,7 +127,10 @@ Cubism Core          Live2D 官方运行时
 6. **重构 HTML 删了按钮但 JS 还在绑定** —— `bindUI` 抛错导致模型加载不出来，页面看着正常但什么都不显示
 7. **Android 覆盖安装失败** —— `versionCode` 必须递增，否则需要 `-d` 参数
 8. **WebView 里 `<input type="file">` 点了没反应** —— WebView 默认**不处理**文件选择，必须在 `WebChromeClient` 里覆写 `onShowFileChooser` 并自己 `startActivityForResult`，再在 `onActivityResult` 里把 `Uri[]` 回传。不写这段，页面上所有导入按钮全是死的（详见下面一节）
-9. **国产 ROM 的 photopicker 会吞回调** —— `ACTION_GET_CONTENT` 如果带 `type="*/*"` + `EXTRA_MIME_TYPES` 多类型，vivo 的 `com.android.photopicker` 会接管 intent 但不把结果交回来，表现仍是"点了没反应"。改成单一类型塞 `type`、多类型一律放开不设 extras 才稳
+9. **WebView 的 `showDirectoryPicker` 是摆设** —— 因为 localhost 算安全上下文，`typeof window.showDirectoryPicker` 会返回 `"function"`，看着能用；实际调用后既不弹窗也不报错，直接挂住。选文件夹只能走 App 原生：`ACTION_OPEN_DOCUMENT_TREE` → 递归复制到 `cacheDir` → 本地 HTTP 服务暴露 `/__imported__/` → 网页 fetch
+10. **cubism4 的 `url.resolve()` 会毁掉 blob URL** —— `blob:http://127.0.0.1:8737/xxx` 被它解析成 `blob:http//127.0.0.1:8737/xxx`（少一个冒号），贴图全部 404、模型白屏。解决：给 `Cubism4ModelSettings` 一个假的 http base，然后整个替换 `settings.resolveURL`
+11. **Kotlin 的 `Regex.matches()` 是整串匹配** —— `"AnAn.moc3".matches(Regex("\\.(moc3)$"))` 返回 `false`，看着像"正则写错了"，其实要换成 `containsMatchIn()`
+12. **国产 ROM 的 photopicker 会吞回调** —— `ACTION_GET_CONTENT` 如果带 `type="*/*"` + `EXTRA_MIME_TYPES` 多类型，vivo 的 `com.android.photopicker` 会接管 intent 但不把结果交回来，表现仍是"点了没反应"。改成单一类型塞 `type`、多类型一律放开不设 extras 才稳
 
 ## Android 文件选择（v1.3.1 修复）
 
