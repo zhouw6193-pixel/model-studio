@@ -180,3 +180,30 @@ label select, select {
   max-height: 180px; overflow: auto; white-space: pre-wrap; word-break: break-all;
 }
 .hidden { display: none !important; }
+
+/* ── 已导入模型列表（保存页） ── */
+.imported-list {
+  display: flex; flex-direction: column; gap: 6px;
+  margin: 2px 0 6px;
+}
+.imported-list.empty {
+  font-size: 12px; color: #6e7681; padding: 6px 2px;
+}
+.imp-row {
+  display: flex; align-items: center; gap: 8px;
+  background: #161b22; border: 1px solid #30363d; border-radius: 8px;
+  padding: 6px 8px;
+}
+.imp-name {
+  flex: 1; min-width: 0; font-size: 12px; color: #e6edf3;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.imp-del {
+  flex: 0 0 auto; font-size: 12px; padding: 4px 10px;
+  background: #3d1a1a; color: #ff7b72;
+  border: 1px solid #6e2b2b; border-radius: 6px; cursor: pointer;
+}
+.imp-del:active { background: #5a2020; }
+
+/* 顶栏按钮禁用态（内置模型不可删） */
+.icon:disabled { opacity: .3; cursor: default; }

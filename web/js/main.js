@@ -332,6 +332,7 @@
         renderExpressionList({ expressions: [] });
       }
       if (!silent) hint.style.opacity = 0;
+      updateDelButton();
     } catch (e) {
       hint.textContent = '加载失败：' + (e && e.message ? e.message : e);
       hint.style.opacity = 1;
@@ -347,6 +348,113 @@
     o.value = m.id;
     o.textContent = m.name;
     modelSel.appendChild(o);
+  }
+
+  /** 递归释放 three 对象的 geometry / material / texture */
+  function disposeObject(root) {
+    root.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      const mats = Array.isArray(o.material) ? o.material
+        : (o.material ? [o.material] : []);
+      mats.forEach((mt) => {
+        for (const k in mt) {
+          const v = mt[k];
+          if (v && v.isTexture) { try { v.dispose(); } catch (e) {} }
+        }
+        try { mt.dispose(); } catch (e) {}
+      });
+    });
+  }
+
+  /** 删除导入的模型；内置模型返回 false */
+  function deleteModel(id) {
+    const idx = MODELS.findIndex((m) => m.id === id);
+    if (idx < 0) return false;
+    const m = MODELS[idx];
+    if (!m.imported) { flash('内置模型不能删除'); return false; }
+
+    const wasCurrent = state.modelId === id;
+
+    // 正在用这个模型 → 先把场景里的资源卸掉
+    if (wasCurrent) {
+      if (m.type === '3d' && mmdMesh) {
+        scene.remove(mmdMesh);
+        disposeObject(mmdMesh);
+        mmdMesh = null;
+      }
+      if (m.type === 'live2d' && l2dModel && pixiApp) {
+        pixiApp.stage.removeChild(l2dModel);
+        try { l2dModel.destroy(); } catch (e) {}
+        l2dModel = null;
+      }
+    }
+
+    // 释放 blob URL（PMX 本体 + 所有贴图 / moc3 / json）
+    (m._blobUrls || []).forEach((u) => { try { URL.revokeObjectURL(u); } catch (e) {} });
+
+    MODELS.splice(idx, 1);
+
+    const opt = [...modelSel.options].find((o) => o.value === id);
+    if (opt) opt.remove();
+
+    // 删的是当前模型 → 退到第一个
+    if (wasCurrent) {
+      const first = MODELS[0];
+      if (first) {
+        state.modelId = first.id;
+        selectModel(first.id);
+      } else {
+        state.modelId = null;
+        hint.textContent = '没有模型了，点 ＋ 导入';
+        hint.style.opacity = 1;
+        updateStatus();
+      }
+    }
+
+    renderImportedList();
+    updateDelButton();
+    flash('已删除 ' + m.name);
+    return true;
+  }
+
+  /** 顶栏删除按钮：只有当前是导入模型时才可用 */
+  function updateDelButton() {
+    const btn = $('btnDelModel');
+    if (!btn) return;
+    const m = MODELS.find((x) => x.id === state.modelId);
+    btn.disabled = !(m && m.imported);
+  }
+
+  /** 渲染「已导入的模型」列表 */
+  function renderImportedList() {
+    const box = $('importedList');
+    if (!box) return;
+    const list = MODELS.filter((m) => m.imported);
+    box.innerHTML = '';
+    if (!list.length) {
+      box.textContent = '还没有导入模型';
+      box.classList.add('empty');
+      return;
+    }
+    box.classList.remove('empty');
+    list.forEach((m) => {
+      const row = document.createElement('div');
+      row.className = 'imp-row';
+
+      const name = document.createElement('span');
+      name.className = 'imp-name';
+      name.textContent = m.name;
+      name.title = m.name;
+
+      const del = document.createElement('button');
+      del.className = 'imp-del';
+      del.textContent = '删除';
+      del.onclick = () => deleteModel(m.id);
+
+      row.appendChild(name);
+      row.appendChild(del);
+      box.appendChild(row);
+    });
   }
 
   /** 从 File[] 判断类型并导入 */
@@ -411,6 +519,7 @@
     };
     MODELS.push(model);
     addModelOption(id);
+    renderImportedList();
 
     await selectModel(id);
     state.modelId = id;
@@ -467,6 +576,7 @@
     };
     MODELS.push(model);
     addModelOption(id);
+    renderImportedList();
 
     await selectModel(id);
     state.modelId = id;
@@ -1008,6 +1118,15 @@
       e.target.value = '';   // 允许重复选同一批文件
     };
 
+    // 删除当前模型（内置的删不掉）
+    $('btnDelModel').onclick = () => {
+      const m = MODELS.find((x) => x.id === modelSel.value);
+      if (!m) return;
+      if (!m.imported) { flash('内置模型不能删除'); return; }
+      deleteModel(m.id);
+    };
+    renderImportedList();
+
     // 标签切换
     document.querySelectorAll('.tabs button').forEach((btn) => {
       btn.onclick = () => {
@@ -1337,6 +1456,8 @@
     get timeline() { return state.timeline; },
     get presets() { return state.presets; },
     shot(t) { takeScreenshot(!!t); },
+    delModel(id) { return deleteModel(id); },
+    get models() { return MODELS.map((m) => ({ id: m.id, name: m.name, imported: !!m.imported })); },
   };
 
   // ═══════════════ 启动 ═══════════════

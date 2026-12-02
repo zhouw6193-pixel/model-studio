@@ -22,6 +22,7 @@
 <header id="topbar">
   <select id="modelSel"></select>
   <button id="btnImport" class="icon" title="导入模型">＋</button>
+  <button id="btnDelModel" class="icon" title="删除当前导入的模型" disabled>🗑</button>
   <input type="file" id="fileInput" multiple hidden
          accept=".pmx,.pmd,.json,.png,.jpg,.jpeg,.moc3,.physics3.json,.exp3.json,.motion3.json">
   <button id="btnShot" class="icon" title="截图">⛶</button>
@@ -189,6 +190,9 @@
     <div class="row">
       <button id="btnExport">导出配置 JSON</button>
     </div>
+    <div class="divider"><span>已导入的模型</span></div>
+    <p class="tip">只存在内存里，刷新页面会清空。</p>
+    <div id="importedList" class="imported-list empty">还没有导入模型</div>
     <div class="divider"><span>姿势</span></div>
     <div class="row">
       <button id="btnExportPose">导出姿势</button>
